@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recoloriseur de skin osu!</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: outil de joueur, direct, vivant, en tutoiement
+   IDEA: la table de réglages d'un skin, avec le terrain de jeu osu! en direct à côté
+   PICTURE: le terrain de jeu animé (cercles, sliders, curseur) = l'aperçu
+   COLOUR+TYPE: nuit violette profonde, accent rose osu!, Exo 2
+   LAYOUT: aperçu large à gauche (collant), panneau à onglets à droite ; empilé sous 900px */
+:root{color-scheme:light dark;--bg:light-dark(#f4f1fa,#100d18);--panel:light-dark(#ffffff,#1b1626);--line:light-dark(#e2dcef,#2d2640);--ink:light-dark(#1d1729,#eeeaf6);--mute:light-dark(#6b6280,#a59cba);--acc:#ff5fa8;--acc2:light-dark(#c2185b,#ff8cc4);--field:light-dark(#f6f3fb,#241e33)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Exo 2",system-ui,sans-serif;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--field);cursor:pointer;font-weight:600}
+.btn:hover{border-color:var(--acc)}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding:18px max(3vw,16px)}
+.top h1{margin:0;font-size:clamp(24px,3vw,34px);line-height:1.05;font-weight:800}
+.top h1 b{color:var(--acc)}
+.top p{margin:0;color:var(--mute);flex:1 1 260px}
+.top p strong{color:var(--ink)}
+</style>
+<header class="top">
+  <h1><b>osu!</b> recoloriseur</h1>
+  <p id="skinName">Skin de démo chargé. <strong>Charge ton .osk</strong> (ou glisse-le sur la page) pour modifier le tien.</p>
+  <label class="btn pri">Charger un skin (.osk)<input type="file" id="file" accept=".osk,.zip" hidden></label>
+</header>
+
+<style>
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:20px;padding:0 max(3vw,16px) 40px;align-items:start}
+.stage{position:sticky;top:12px}
+.fig{position:relative;aspect-ratio:5/3;border-radius:16px;overflow:hidden;border:1px solid var(--line);background:#0b0912}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%;cursor:none}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-top:10px;color:var(--mute);font-size:14px}
+.bar .q{width:30px;height:30px;border-radius:8px;border:2px solid var(--line);cursor:pointer;padding:0}
+.warn{color:#ffb347;font-weight:600}
+.drop{position:fixed;inset:0;display:none;place-items:center;background:rgba(16,13,24,.85);color:#fff;font-size:28px;font-weight:800;z-index:9;border:4px dashed var(--acc)}
+.drop.on{display:grid}
+@media(max-width:900px){.wrap{grid-template-columns:minmax(0,1fr)}.stage{position:static}}
+</style>
+<main class="wrap">
+  <section class="stage" aria-label="Aperçu">
+    <div class="fig"><canvas id="cv" aria-label="Aperçu en direct du skin"></canvas></div>
+    <div class="bar">
+      <span>Fond :</span>
+      <button class="q" data-bg="#000000" style="background:#000" aria-label="Fond noir"></button>
+      <button class="q" data-bg="#0b0912" style="background:#0b0912" aria-label="Fond sombre"></button>
+      <button class="q" data-bg="#2a2f3a" style="background:#2a2f3a" aria-label="Fond gris"></button>
+      <button class="q" data-bg="#c9c4d6" style="background:#c9c4d6" aria-label="Fond clair"></button>
+      <input type="color" id="bg" value="#0b0912" aria-label="Couleur de fond libre">
+      <span>Passe ta souris sur l'aperçu pour tester le curseur.</span>
+      <span id="warn" class="warn"></span>
+    </div>
+  </section>
+
+<style>
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid var(--line)}
+.tabs button{min-height:48px;border:0;background:none;cursor:pointer;font-weight:600;font-size:14px;color:var(--mute);border-bottom:3px solid transparent}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--acc)}
+.tab{padding:16px 18px 20px;display:none}
+.tab.on{display:block}
+.tab h3{margin:18px 0 8px;font-size:15px}
+.tab h3:first-child{margin-top:0}
+.hint{margin:4px 0 0;font-size:13px;color:var(--mute)}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.row .btn{flex:1 1 auto;min-height:40px;padding:0 10px;font-size:14px}
+.combo{display:grid;grid-template-columns:28px 52px minmax(0,1fr) repeat(3,36px);gap:6px;align-items:center;margin-bottom:6px}
+.combo b{font-size:13px;color:var(--mute);text-align:center}
+.combo input[type=text]{height:40px;border:1px solid var(--line);border-radius:10px;background:var(--field);padding:0 10px;font-size:16px;text-transform:uppercase}
+.combo button{height:36px;border:1px solid var(--line);border-radius:9px;background:var(--field);cursor:pointer}
+input[type=color]{width:52px;height:40px;border:1px solid var(--line);border-radius:10px;padding:3px;background:var(--field);cursor:pointer}
+.pres{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.pre{border:1px solid var(--line);border-radius:12px;background:var(--field);padding:8px;cursor:pointer;text-align:left;font-size:13px;font-weight:600;position:relative}
+.pre:hover{border-color:var(--acc)}
+.sw{display:flex;height:18px;border-radius:6px;overflow:hidden;margin-bottom:5px}
+.sw i{flex:1}
+.pre .x{position:absolute;top:4px;right:4px;width:26px;height:26px;border-radius:7px;border:0;background:rgba(0,0,0,.35);color:#fff;cursor:pointer}
+.fld{display:grid;grid-template-columns:120px minmax(0,1fr) 44px;gap:8px;align-items:center;margin:8px 0;font-size:14px}
+.fld output{text-align:right;color:var(--mute);font-variant-numeric:tabular-nums}
+.fld select,.sel{height:40px;border:1px solid var(--line);border-radius:10px;background:var(--field);padding:0 8px;font-size:16px;width:100%}
+input[type=range]{width:100%;accent-color:var(--acc)}
+#gHue{appearance:none;height:12px;border-radius:6px;background:linear-gradient(90deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)}
+.chk{display:flex;gap:10px;align-items:center;margin:10px 0;font-size:14px;cursor:pointer}
+.chk input{width:20px;height:20px;accent-color:var(--acc)}
+.line{display:flex;gap:10px;align-items:center;margin:8px 0;font-size:14px;flex-wrap:wrap}
+.tip{background:var(--field);border-left:3px solid #ffb347;border-radius:8px;padding:10px 12px;font-size:14px;margin:10px 0}
+.tip:empty{display:none}
+.tip .btn{min-height:36px;margin-top:6px;font-size:13px}
+ol.steps{padding-left:20px;font-size:14px;margin:8px 0}
+.txt{width:100%;height:44px;border:1px solid var(--line);border-radius:10px;background:var(--field);padding:0 12px;font-size:16px}
+#status{font-size:14px;margin-top:10px;min-height:1.5em}
+#changes{font-size:13px;color:var(--mute);margin:8px 0 0;padding-left:18px}
+</style>
+  <aside class="panel">
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-t="pal" aria-selected="true">Couleurs</button>
+      <button role="tab" data-t="obj" aria-selected="false">Cercles</button>
+      <button role="tab" data-t="cur" aria-selected="false">Curseur</button>
+      <button role="tab" data-t="exp" aria-selected="false">Exporter</button>
+    </nav>
+
+    <div class="tab on" id="t-pal">
+      <h3>Couleurs de combo</h3>
+      <div id="combos"></div>
+      <div class="row">
+        <button class="btn" id="add">+ Ajouter</button>
+        <button class="btn" id="shuf">Mélanger</button>
+        <button class="btn" id="undo" title="Ctrl+Z">Annuler</button>
+        <button class="btn" id="orig">Original</button>
+      </div>
+      <p class="hint">Jusqu'à 8 couleurs. Le jeu change de couleur à chaque nouveau combo.</p>
+
+      <h3>Palettes toutes prêtes</h3>
+      <div class="pres" id="presets"></div>
+
+      <h3>Générateur de palette</h3>
+      <div class="fld"><span>Style</span><select id="gMode"><option value="grad">Dégradé</option><option value="mono">Une seule teinte</option><option value="comp">Complémentaire</option><option value="tri">Triade</option><option value="rand">Aléatoire</option></select><span></span></div>
+      <div class="fld"><span>Teinte</span><input type="range" id="gHue" min="0" max="359" value="275"><output id="gHueV">275°</output></div>
+      <div class="fld"><span>Nombre</span><input type="range" id="gN" min="1" max="8" value="4"><output id="gNV">4</output></div>
+      <div class="fld"><span>Écart</span><input type="range" id="gSp" min="0" max="120" value="40"><output id="gSpV">40°</output></div>
+      <div class="fld"><span>Saturation</span><input type="range" id="gSat" min="0" max="100" value="100"><output id="gSatV">100</output></div>
+      <div class="fld"><span>Luminosité</span><input type="range" id="gLum" min="15" max="90" value="58"><output id="gLumV">58</output></div>
+      <p class="hint">Bouge un réglage : la palette se met à jour en direct.</p>
+
+      <h3>Mes palettes</h3>
+      <div class="pres" id="mine"></div>
+      <div class="row"><button class="btn" id="savePal">Sauver la palette actuelle</button></div>
+    </div>
+
+    <div class="tab" id="t-obj">
+      <h3>Cercles</h3>
+      <div class="fld"><span>Éclat</span><input type="range" id="light" min="0" max="100" value="0"><output id="lightV">0</output></div>
+      <p class="hint">Éclaircit l'image du cercle pour que la couleur du combo ressorte. Un cercle foncé donne des couleurs ternes.</p>
+      <div class="tip" id="lumHint"></div>
+      <h3>Sliders</h3>
+      <div class="line"><input type="color" id="border" value="#ffffff"><span>Bord du slider</span></div>
+      <div class="fld"><span>Corps</span><select id="trackMode"><option value="combo">Couleur du combo</option><option value="fixed">Couleur fixe</option></select><span></span></div>
+      <div class="line" id="trackLine"><input type="color" id="track" value="#1a0033"><span>Couleur fixe du corps</span></div>
+      <label class="chk"><input type="checkbox" id="ballTint"> Teinter la bille du slider avec le combo</label>
+    </div>
+
+    <div class="tab" id="t-cur">
+      <h3>Curseur</h3>
+      <div class="fld"><span>Mode</span><select id="curMode"><option value="orig">Couleurs d'origine</option><option value="hue">Changer la teinte</option><option value="col">Colorer entièrement</option></select><span></span></div>
+      <div class="line"><input type="color" id="curCol" value="#ff40d0"><span>Couleur du curseur</span></div>
+      <div class="fld"><span>Intensité</span><input type="range" id="curInt" min="0" max="200" value="110"><output id="curIntV">110</output></div>
+      <p class="hint">« Changer la teinte » garde le centre blanc et les reflets. « Colorer entièrement » sert pour un curseur blanc ou gris.</p>
+      <div class="row"><button class="btn" id="suggest">Trouver une couleur qui ressort</button></div>
+      <div class="tip" id="cwarn"></div>
+      <h3>Traînée</h3>
+      <label class="chk"><input type="checkbox" id="trailLink" checked> Même couleur que le curseur</label>
+      <div class="line" id="trailLine"><input type="color" id="trailCol" value="#ff40d0"><span>Couleur de la traînée</span></div>
+      <div class="fld"><span>Style</span><select id="trailStyle"><option value="skin">Image du skin</option><option value="clean">Lisse (dégradé uniforme)</option></select><span></span></div>
+      <div class="fld"><span>Taille</span><input type="range" id="trailScale" min="50" max="300" step="10" value="100"><output id="trailScaleV">100</output></div>
+      <label class="chk"><input type="checkbox" id="smooth" checked> Traînée continue (mouvement lisse)</label>
+      <p class="hint">« Continue » ajoute un fichier <b>cursormiddle.png</b> invisible : c'est ce qui fait dessiner au jeu un trait au lieu de points. « Lisse » remplace l'image par un dégradé calculé pour que les copies se fondent en une bande unie.</p>
+      <p class="hint" id="trailTime"></p>
+      <h3>Aperçu</h3>
+      <div class="fld"><span>Taille</span><input type="range" id="curSize" min="50" max="200" value="100"><output id="curSizeV">100</output></div>
+    </div>
+
+    <div class="tab" id="t-exp">
+      <h3>Nom du nouveau skin</h3>
+      <input class="txt" id="name" value="Mon skin (recolor)">
+      <p class="hint">Un nom différent fait apparaître le skin à côté de l'original dans lazer.</p>
+      <h3>Ce qui sera modifié</h3>
+      <ul id="changes"></ul>
+      <div class="row"><button class="btn pri" id="dl" disabled>Télécharger le skin</button></div>
+      <div id="status"></div>
+      <h3>Ensuite</h3>
+      <ol class="steps">
+        <li>Le fichier arrive en <b>.zip</b> : renomme-le en <b>.osk</b>.</li>
+        <li>Glisse-le dans la fenêtre d'osu!lazer.</li>
+        <li>Choisis-le dans Paramètres → Skin.</li>
+        <li>Désactive « Couleurs de la beatmap » pour voir tes couleurs sur toutes les maps.</li>
+      </ol>
+    </div>
+  </aside>
+</main>
+<div class="drop" id="drop">Lâche ton .osk ici</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const hex2rgb=h=>{h=h.replace('#','');return[0,2,4].map(i=>parseInt(h.substr(i,2),16))};
+const rgb2hex=(r,g,b)=>'#'+[r,g,b].map(v=>clamp(Math.round(v),0,255).toString(16).padStart(2,'0')).join('');
+function hsl2hex(h,s,l){h=((h%360)+360)%360;s/=100;l/=100;const k=n=>(n+h/30)%12,a=s*Math.min(l,1-l),f=n=>l-a*Math.max(-1,Math.min(k(n)-3,9-k(n),1));return rgb2hex(f(0)*255,f(8)*255,f(4)*255)}
+function rgb2hsv(r,g,b){const mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn;let h=0;if(d){h=mx===r?((g-b)/d)%6:mx===g?(b-r)/d+2:(r-g)/d+4;h/=6;if(h<0)h+=1}return[h,mx?d/mx:0,mx]}
+function hsv2rgb(h,s,v){const i=Math.floor(h*6),f=h*6-i,p=v*(1-s),q=v*(1-f*s),t=v*(1-(1-f)*s);return[[v,t,p],[q,v,p],[p,v,t],[p,q,v],[t,p,v],[v,p,q]][((i%6)+6)%6]}
+const mix=(a,b,t)=>{const A=hex2rgb(a),B=hex2rgb(b);return rgb2hex(...A.map((v,i)=>v+(B[i]-v)*t))};
+const dist=(a,b)=>{const A=hex2rgb(a),B=hex2rgb(b);return Math.hypot(A[0]-B[0],A[1]-B[1],A[2]-B[2])};
+const iniRgb=v=>{const p=String(v||'').split(',').map(x=>parseInt(x));return p.length>=3&&p.slice(0,3).every(n=>!isNaN(n))?rgb2hex(p[0],p[1],p[2]):null};
+const toIni=h=>hex2rgb(h).join(',');
+const mk=(w,h)=>{const c=document.createElement('canvas');c.width=Math.max(1,w|0);c.height=Math.max(1,h|0);return c};
+const clone=s=>{const c=mk(s.width,s.height);c.getContext('2d').drawImage(s,0,0);return c};
+function pixels(src,fn){const c=clone(src),x=c.getContext('2d',{willReadFrequently:true});const d=x.getImageData(0,0,c.width,c.height),p=d.data;for(let i=0;i<p.length;i+=4)if(p[i+3])fn(p,i);x.putImageData(d,0,0);return c}
+const lighten=(src,a)=>a?pixels(src,(p,i)=>{const g=.299*p[i]+.587*p[i+1]+.114*p[i+2];for(let j=0;j<3;j++){const v=p[i+j]*(1-a)+g*a;p[i+j]=v+(255-v)*a*.8}}):src;
+function recolor(src,mode,col,int){
+  if(mode==='orig')return src;
+  const T=hex2rgb(col).map(v=>v/255),th=rgb2hsv(...T)[0];
+  return pixels(src,(p,i)=>{const r=p[i]/255,g=p[i+1]/255,b=p[i+2]/255;let o;
+    if(mode==='hue'){const[,s,v]=rgb2hsv(r,g,b);o=hsv2rgb(th,clamp(s*int,0,1),v)}
+    else{const L=.299*r+.587*g+.114*b,c=L<.5?T.map(t=>t*2*L):T.map(t=>t+(1-t)*(2*L-1)),k=clamp(int,0,1);o=[r,g,b].map((v,j)=>v+(c[j]-v)*k)}
+    p[i]=o[0]*255;p[i+1]=o[1]*255;p[i+2]=o[2]*255})}
+function stats(c){const x=clone(c).getContext('2d',{willReadFrequently:true}),p=x.getImageData(0,0,c.width,c.height).data;let L=0,W=0,R=0,G=0,B=0,SW=0;for(let i=0;i<p.length;i+=4){const a=p[i+3]/255;if(!a)continue;const r=p[i],g=p[i+1],b=p[i+2];L+=a*(.299*r+.587*g+.114*b)/255;W+=a;const s=rgb2hsv(r/255,g/255,b/255)[1]*a;R+=r*s;G+=g*s;B+=b*s;SW+=s}return{lum:W?L/W:1,sat:W?SW/W:0,col:SW?rgb2hex(R/SW,G/SW,B/SW):'#ffffff'}}
+
+/* ---------- état ---------- */
+const PRESETS=[
+  ['Violet néon',['#b400ff','#d24bff','#8a00ff','#e67aff']],
+  ['Violet profond',['#6a00d4','#9b30ff','#4a00e0','#b65cff']],
+  ['Lavande',['#c4a7ff','#d9b8ff','#a98bff','#e6ccff']],
+  ['Cyberpunk',['#ff00e6','#00f0ff','#b400ff','#ffe600']],
+  ['Océan',['#00b4ff','#00e1ff','#0077ff','#5cf2ff']],
+  ['Feu',['#ff3d00','#ff8a00','#ffd000','#ff006a']],
+  ['Sakura',['#ff8fc8','#ffb3d9','#ff5fa8','#ffd1e8']],
+  ['Menthe',['#00ffa3','#5cffc8','#00d68f','#b3ffe0']],
+  ['Arc-en-ciel',['#ff3b3b','#ffa600','#ffee00','#3bff6a','#00c8ff','#a64bff']],
+  ['Blanc pur',['#ffffff','#e6e6e6','#cfcfcf']]];
+const S={combos:PRESETS[0][1].slice(),lighten:0,border:'#ffffff',trackMode:'combo',track:'#1a0033',ballTint:true,curMode:'orig',curCol:'#ff40d0',curInt:110,trailLink:true,trailCol:'#ff40d0',trailStyle:'skin',trailScale:100,smooth:true,curSize:100,bg:'#0b0912',name:'Mon skin (recolor)'};
+let ORIG={combos:S.combos.slice(),border:'#ffffff',trackMode:'combo',track:'#1a0033',ballTint:true};
+let SK={zip:null,map:{},base:'',iniKey:null,ini:'',above:true,overlap:0};
+let R={},P={},curStats={col:'#ffffff',sat:0},cache=new Map();
+
+/* ---------- éléments de démo ---------- */
+function demo(){
+  const disc=(rad,fill,w)=>{const c=mk(256,256),x=c.getContext('2d');x.beginPath();x.arc(128,128,rad,0,7);if(fill){const g=x.createRadialGradient(128,104,8,128,128,rad);g.addColorStop(0,'#ffffff');g.addColorStop(1,fill);x.fillStyle=g;x.fill()}else{x.lineWidth=w;x.strokeStyle='#fff';x.stroke()}return{c,s:2}};
+  const glow=(n,core,col)=>{const c=mk(n,n),x=c.getContext('2d'),h=n/2,g=x.createRadialGradient(h,h,0,h,h,h);g.addColorStop(0,'#fff');g.addColorStop(core,'#fff');g.addColorStop(core+.1,col);g.addColorStop(1,'rgba(255,220,90,0)');x.fillStyle=g;x.fillRect(0,0,n,n);return{c,s:2}};
+  const nums=[...Array(10)].map((_,d)=>{const c=mk(64,90),x=c.getContext('2d');x.font='800 78px "Exo 2",sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillStyle='#fff';x.fillText(d,32,50);return{c,s:2}});
+  const ball=disc(96,'#dddddd');
+  return{hit:disc(116,'#bdbdbd'),over:disc(116,null,12),appr:disc(120,null,8),cur:glow(128,.16,'rgba(255,214,80,.85)'),trail:glow(48,.12,'rgba(255,214,80,.6)'),ball,nums};
+}
+
+/* ---------- chargement du .osk ---------- */
+function parseIni(t){const o={};let sec='';for(const raw of t.split(/\r?\n/)){const l=raw.replace(/\/\/.*$/,'').trim();if(!l)continue;const m=l.match(/^\[(.+)\]$/);if(m){sec=m[1].toLowerCase();continue}const i=l.indexOf(':');if(i<0)continue;const k=l.slice(0,i).trim().toLowerCase(),v=l.slice(i+1).trim();(o[sec]??={});if(!(k in o[sec]))o[sec][k]=v}return o}
+async function loadEl(name){for(const[suf,s]of[['@2x.png',2],['.png',1]]){const f=SK.map[SK.base+name+suf];if(f){try{const b=await createImageBitmap(await f.async('blob'));const c=mk(b.width,b.height);c.getContext('2d').drawImage(b,0,0);return{c,s}}catch(e){}}}return null}
+async function loadOsk(file){
+  $('#skinName').textContent='Ouverture de '+file.name+'…';
+  try{
+    const zip=await JSZip.loadAsync(file),map={};
+    zip.forEach((p,f)=>{if(!f.dir)map[p.toLowerCase()]=f});
+    const iniKey=Object.keys(map).filter(k=>k.endsWith('skin.ini')).sort((a,b)=>a.length-b.length)[0]||null;
+    SK={zip,map,base:iniKey?iniKey.slice(0,-8):'',iniKey,ini:iniKey?await map[iniKey].async('string'):'[General]\n',above:true,overlap:0};
+    const ini=parseIni(SK.ini),g=ini.general||{},c=ini.colours||{},f=ini.fonts||{};
+    const combos=[];for(let i=1;i<=8;i++){const v=iniRgb(c['combo'+i]);if(v)combos.push(v)}
+    ORIG={combos:combos.length?combos:['#ffc000','#00ca00','#127cff','#f21839'],border:iniRgb(c.sliderborder)||'#ffffff',trackMode:c.slidertrackoverride?'fixed':'combo',track:iniRgb(c.slidertrackoverride)||'#1a0033',ballTint:g.allowsliderballtint==='1'};
+    SK.above=g.hitcircleoverlayabovenumber!=='0';
+    SK.overlap=parseInt(f.hitcircleoverlap)||0;
+    const pre=(f.hitcircleprefix||'default').replace(/\\/g,'/').toLowerCase();
+    const D=demo();
+    const NR={hit:await loadEl('hitcircle')||D.hit,over:await loadEl('hitcircleoverlay')||D.over,appr:await loadEl('approachcircle')||D.appr,cur:await loadEl('cursor')||D.cur,trail:await loadEl('cursortrail')||D.trail,ball:await loadEl('sliderb0')||await loadEl('sliderb')||D.ball,nums:[]};
+    for(let d=0;d<10;d++)NR.nums.push(await loadEl(pre+'-'+d)||D.nums[d]);
+    R=NR;
+    curStats=stats(R.cur.c);
+    const nm=g.name||file.name.replace(/\.(osk|zip)$/i,'');
+    Object.assign(S,structuredClone(ORIG),{lighten:0,curMode:'orig',trailLink:true,trailStyle:'skin',trailScale:100,smooth:true,name:nm+' (recolor)'});
+    $('#skinName').textContent='';
+    $('#skinName').append('Skin chargé : ',Object.assign(document.createElement('strong'),{textContent:nm}));
+    $('#dl').disabled=false;
+    hist.length=0;snap=JSON.stringify(S);
+    syncUI();rebuild();
+  }catch(e){$('#skinName').textContent='Impossible de lire ce fichier. Vérifie que c\'est bien un .osk.'}
+}
+
+/* ---------- préparation des images ---------- */
+function rebuild(){
+  cache.clear();
+  P.hit={...R.hit,c:lighten(R.hit.c,S.lighten/100)};
+  P.cur={...R.cur,c:recolor(R.cur.c,S.curMode,S.curCol,S.curInt/100)};
+  P.trail=S.trailStyle==='clean'?cleanTrail(trailColor()):{...R.trail,c:recolor(R.trail.c,S.curMode,S.trailLink?S.curCol:S.trailCol,S.curInt/100)};
+  const st=stats(P.hit.c);
+  $('#lumHint').innerHTML=st.lum<.55?'Ton cercle est foncé : les couleurs vont paraître ternes en jeu.<br><button class="btn" id="fixLum">Éclaircir à 70</button>':'';
+  checks();changes();
+}
+function tint(el,col,id){const k=id+col;let c=cache.get(k);if(!c){c=mk(el.c.width,el.c.height);const x=c.getContext('2d');x.drawImage(el.c,0,0);x.globalCompositeOperation='multiply';x.fillStyle=col;x.fillRect(0,0,c.width,c.height);x.globalCompositeOperation='destination-in';x.drawImage(el.c,0,0);cache.set(k,c)}return c}
+function trailColor(){return S.trailLink?cursorColor():S.trailCol}
+function cleanTrail(col){const n=128,c=mk(n,n),x=c.getContext('2d'),d=x.createImageData(n,n),p=d.data,[cr,cg,cb]=hex2rgb(col),pk=S.smooth?.8:1;for(let j=0;j<n;j++)for(let i=0;i<n;i++){const r=Math.hypot(i+.5-n/2,j+.5-n/2)/(n/2);if(r>=1)continue;const a=pk*Math.exp(-((r/.4)**2)/2)*Math.min(1,(1-r)*8),o=(j*n+i)*4;p[o]=cr;p[o+1]=cg;p[o+2]=cb;p[o+3]=a*255}x.putImageData(d,0,0);return{c,s:2}}
+const scaleC=(c,f)=>{if(f===1)return c;const o=mk(c.width*f,c.height*f);o.getContext('2d').drawImage(c,0,0,o.width,o.height);return o};
+function cursorColor(){return S.curMode==='orig'?curStats.col:S.curCol}
+function checks(){
+  const cc=cursorColor(),close=S.combos.map((c,i)=>[i+1,dist(c,cc)]).filter(a=>a[1]<95).map(a=>a[0]);
+  const msg=close.length?'Le curseur ressemble à la couleur n°'+close.join(', n°')+' : il risque de se perdre sur ces cercles.':'';
+  $('#cwarn').textContent=msg;$('#warn').textContent=close.length?'⚠ Curseur peu visible sur certains cercles':'';
+}
+function changes(){
+  const L=['Couleurs de combo ('+S.combos.length+') et sliders dans skin.ini','Nom : '+S.name];
+  if(S.lighten)L.push('Cercles éclaircis ('+S.lighten+') : hitcircle.png');
+  if(S.curMode!=='orig')L.push('Curseur recoloré : cursor.png');
+  if(S.trailStyle==='clean')L.push('Traînée remplacée par un dégradé lisse : cursortrail.png');
+  else if(S.curMode!=='orig'||S.trailScale!==100)L.push('Traînée modifiée : cursortrail.png');
+  if(S.trailScale!==100)L.push('Taille de la traînée : '+S.trailScale+' %');
+  L.push(S.smooth?'Traînée continue : ajout de cursormiddle.png (si absent)':'Traînée en points : cursormiddle.png retiré (si présent)');
+  $('#changes').replaceChildren(...L.map(t=>Object.assign(document.createElement('li'),{textContent:t})));
+}
+
+/* ---------- aperçu animé ---------- */
+const cv=$('#cv'),ctx=cv.getContext('2d'),lc=mk(1,1),lx=lc.getContext('2d');
+const W=1000,H=600,r=50;let mouse=null,trail=[],last=null,lastStamp=0,auto={x:500,y:300};
+const fit=()=>{const b=cv.getBoundingClientRect(),d=devicePixelRatio||1;cv.width=lc.width=Math.max(1,b.width*d);cv.height=lc.height=Math.max(1,b.height*d)};
+const ro=new ResizeObserver(fit);ro.observe(cv);
+cv.addEventListener('pointermove',e=>{const b=cv.getBoundingClientRect();mouse={x:(e.clientX-b.left)/b.width*W,y:(e.clientY-b.top)/b.height*H}});
+cv.addEventListener('pointerleave',()=>mouse=null);
+function draw1(c,s,x,y,k,a=1){const z=k/(s||1);ctx.globalAlpha=a;ctx.drawImage(c,x-c.width*z/2,y-c.height*z/2,c.width*z,c.height*z);ctx.globalAlpha=1}
+function number(n,x,y,k){const ds=String(n).split('').map(d=>R.nums[+d]);const z=d=>k/(d.s||1);let w=ds.reduce((a,d)=>a+d.c.width*z(d),0)-SK.overlap*k*(ds.length-1);let cx=x-w/2;for(const d of ds){const dw=d.c.width*z(d);draw1(d.c,d.s,cx+dw/2,y,k);cx+=dw-SK.overlap*k}}
+function circle(x,y,col,n,k){draw1(tint(P.hit,col,'h'),P.hit.s,x,y,k);if(SK.above){if(n)number(n,x,y,k);draw1(R.over.c,R.over.s,x,y,k)}else{draw1(R.over.c,R.over.s,x,y,k);if(n)number(n,x,y,k)}}
+const bez=(a,c,b,t)=>{const u=1-t;return{x:u*u*a.x+2*u*t*c.x+t*t*b.x,y:u*u*a.y+2*u*t*c.y+t*t*b.y}};
+const SL=[[{x:150,y:450},{x:330,y:280},{x:520,y:455}],[{x:610,y:475},{x:760,y:320},{x:880,y:445}]];
+function body(pts,col){
+  lx.setTransform(1,0,0,1,0,0);lx.clearRect(0,0,lc.width,lc.height);lx.setTransform(cv.width/W,0,0,cv.height/H,0,0);
+  lx.lineCap=lx.lineJoin='round';const B=r*.92,tr=S.trackMode==='fixed'?S.track:col;
+  const line=w=>{lx.beginPath();pts.forEach((p,i)=>i?lx.lineTo(p.x,p.y):lx.moveTo(p.x,p.y));lx.lineWidth=w;lx.stroke()};
+  lx.strokeStyle=S.border;line(2*B);
+  for(let i=0;i<10;i++){const t=i/9;lx.strokeStyle=mix(mix(tr,'#000000',.1),mix(tr,'#ffffff',.45),t);line(2*B*.86*(1-t*.9))}
+  ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=.88;ctx.drawImage(lc,0,0);ctx.restore();
+}
+const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function frame(now){
+  requestAnimationFrame(frame);
+  const t=still?800:now;
+  ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle=S.bg;ctx.fillRect(0,0,cv.width,cv.height);
+  ctx.setTransform(cv.width/W,0,0,cv.height/H,0,0);
+  const k=r/64,n=S.combos.length,cnt=Math.max(4,n);
+  SL.forEach((s,j)=>{
+    const col=S.combos[(cnt+j)%n],pts=[...Array(41)].map((_,i)=>bez(s[0],s[1],s[2],i/40));
+    body(pts,col);circle(s[2].x,s[2].y,col,0,k);circle(s[0].x,s[0].y,col,1,k);
+    const bp=bez(s[0],s[1],s[2],(Math.sin(t/900+j*2)+1)/2);
+    draw1(S.ballTint?tint(R.ball,col,'b'):R.ball.c,R.ball.s,bp.x,bp.y,k);
+    if(j===0)auto=bp;
+  });
+  for(let i=0;i<cnt;i++){
+    const x=110+i*(780/(cnt-1)),y=175+Math.sin(i*1.3)*48,col=S.combos[i%n];
+    circle(x,y,col,i+1,k);
+    const p=((t/1700)+i*.17)%1;
+    draw1(tint(R.appr,col,'a'),R.appr.s,x,y,k*(1+2*(1-p)),clamp(p*2.5,0,1)*.9);
+  }
+  const cp=mouse||auto,kc=k*S.curSize/100;
+  const kt=kc*S.trailScale/100;
+  /* même règles que osu!lazer : continue = une copie tous les 2/5 de la largeur, mode additif, 500 ms ; points = une copie par image (60/s), 150 ms */
+  const life=S.smooth?500:150;
+  if(S.smooth){
+    const iv=Math.max(1,P.trail.c.width/(P.trail.s||1)*kt/2.5);
+    if(!last)last={x:cp.x,y:cp.y};
+    const dx=cp.x-last.x,dy=cp.y-last.y,d=Math.hypot(dx,dy);
+    for(let s=iv;s<d-iv;s+=iv){last={x:last.x+dx/d*iv,y:last.y+dy/d*iv};trail.push({x:last.x,y:last.y,t})}
+  }else{last=null;if(t-lastStamp>=1000/60){lastStamp=t;trail.push({x:cp.x,y:cp.y,t})}}
+  while(trail.length&&(t-trail[0].t>life||trail.length>1500))trail.shift();
+  ctx.globalCompositeOperation=S.smooth?'lighter':'source-over';
+  trail.forEach(q=>draw1(P.trail.c,P.trail.s,q.x,q.y,kt,clamp(1-(t-q.t)/life,0,1)));
+  ctx.globalCompositeOperation='source-over';
+  draw1(P.cur.c,P.cur.s,cp.x,cp.y,kc);
+}
+
+/* ---------- interface ---------- */
+const hist=[];let snap='',timer=0;
+function changed(rb){clearTimeout(timer);timer=setTimeout(()=>{const j=JSON.stringify(S);if(j!==snap){hist.push(snap);if(hist.length>60)hist.shift();snap=j}},450);if(rb)rebuild();else{checks();changes()}}
+function renderCombos(){
+  $('#combos').innerHTML=S.combos.map((c,i)=>`<div class="combo" data-i="${i}"><b>${i+1}</b><input type="color" value="${c}" aria-label="Couleur ${i+1}"><input type="text" value="${c}" maxlength="7" aria-label="Code couleur ${i+1}"><button data-a="up" aria-label="Monter">↑</button><button data-a="down" aria-label="Descendre">↓</button><button data-a="del" aria-label="Supprimer">✕</button></div>`).join('');
+  $('#add').disabled=S.combos.length>=8;
+}
+const swatch=cols=>`<span class="sw">${cols.map(c=>`<i style="background:${c}"></i>`).join('')}</span>`;
+$('#presets').innerHTML=PRESETS.map((p,i)=>`<button class="pre" data-p="${i}">${swatch(p[1])}${p[0]}</button>`).join('');
+let mine=[];try{mine=JSON.parse(localStorage.getItem('osuRecolorPal')||'[]')}catch(e){}
+function renderMine(){$('#mine').innerHTML=mine.length?mine.map((p,i)=>`<div class="pre" data-m="${i}" role="button" tabindex="0">${swatch(p)}Palette ${i+1}<button class="x" data-x="${i}" aria-label="Supprimer">✕</button></div>`).join(''):'<p class="hint">Aucune pour l\'instant.</p>'}
+function storeMine(){try{localStorage.setItem('osuRecolorPal',JSON.stringify(mine))}catch(e){}renderMine()}
+function syncUI(){
+  renderCombos();
+  for(const id of['border','track','curCol','trailCol','bg','name','trackMode','curMode','trailStyle'])$('#'+id).value=S[id];
+  $('#light').value=S.lighten;$('#lightV').value=S.lighten;$('#curInt').value=S.curInt;$('#curIntV').value=S.curInt;$('#curSize').value=S.curSize;$('#curSizeV').value=S.curSize;
+  trailTime();$('#trailScale').value=S.trailScale;$('#trailScaleV').value=S.trailScale;$('#smooth').checked=S.smooth;$('#ballTint').checked=S.ballTint;$('#trailLink').checked=S.trailLink;
+  $('#trackLine').style.display=S.trackMode==='fixed'?'':'none';
+  $('#trailLine').style.display=S.trailLink?'none':'';
+}
+const setCombos=c=>{S.combos=c.slice(0,8);renderCombos();changed()};
+
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-selected',x===b));document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x.id==='t-'+b.dataset.t))});
+$('#combos').addEventListener('input',e=>{const row=e.target.closest('.combo'),i=+row.dataset.i;if(e.target.type==='color'){S.combos[i]=e.target.value;row.querySelector('[type=text]').value=e.target.value;changed()}else{let v=e.target.value.trim();if(v[0]!=='#')v='#'+v;if(/^#[0-9a-f]{6}$/i.test(v)){S.combos[i]=v.toLowerCase();row.querySelector('[type=color]').value=v.toLowerCase();changed()}}});
+$('#combos').addEventListener('click',e=>{const a=e.target.dataset.a;if(!a)return;const i=+e.target.closest('.combo').dataset.i,c=S.combos.slice();if(a==='del'){if(c.length>1)c.splice(i,1)}else{const j=a==='up'?i-1:i+1;if(j<0||j>=c.length)return;[c[i],c[j]]=[c[j],c[i]]}setCombos(c)});
+$('#add').onclick=()=>{const[h,s,l]=(()=>{const last=S.combos[S.combos.length-1],[r,g,b]=hex2rgb(last).map(v=>v/255),[hh,ss,vv]=rgb2hsv(r,g,b);return[hh*360+25,ss*100,Math.max(40,vv*55)]})();setCombos([...S.combos,hsl2hex(h,s,l)])};
+$('#shuf').onclick=()=>setCombos(S.combos.slice().sort(()=>Math.random()-.5));
+$('#orig').onclick=()=>{Object.assign(S,structuredClone(ORIG),{lighten:0,curMode:'orig'});syncUI();changed(true)};
+const undo=()=>{if(!hist.length)return;const keep={bg:S.bg};Object.assign(S,JSON.parse(hist.pop()),keep);snap=JSON.stringify(S);syncUI();rebuild()};
+$('#undo').onclick=undo;
+addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!/INPUT|SELECT/.test(document.activeElement.tagName)){e.preventDefault();undo()}});
+$('#presets').onclick=e=>{const b=e.target.closest('[data-p]');if(b)setCombos(PRESETS[+b.dataset.p][1])};
+$('#mine').onclick=e=>{const x=e.target.closest('[data-x]');if(x){mine.splice(+x.dataset.x,1);storeMine();return}const b=e.target.closest('[data-m]');if(b)setCombos(mine[+b.dataset.m])};
+$('#savePal').onclick=()=>{mine.unshift(S.combos.slice());mine=mine.slice(0,12);storeMine()};
+const G=['gMode','gHue','gN','gSp','gSat','gLum'];
+function gen(){
+  const[m,h,n,sp,s,l]=G.map(id=>$('#'+id).value).map((v,i)=>i?+v:v);
+  $('#gHueV').value=h+'°';$('#gNV').value=n;$('#gSpV').value=sp+'°';$('#gSatV').value=s;$('#gLumV').value=l;
+  const out=[];for(let i=0;i<n;i++){const t=n>1?i/(n-1):0;let H=h,L=l,Sa=s;
+    if(m==='grad')H=h+sp*t;else if(m==='mono')L=clamp(l-18+36*t,8,94);else if(m==='comp')H=h+(i%2)*180+Math.floor(i/2)*sp/3;else if(m==='tri')H=h+(i%3)*120+Math.floor(i/3)*sp/3;else{H=h+(Math.random()-.5)*2*sp;L=clamp(l+(Math.random()-.5)*24,8,94)}
+    out.push(hsl2hex(H,Sa,L))}
+  setCombos(out);
+}
+G.forEach(id=>$('#'+id).addEventListener('input',gen));
+const bind=(id,key,rb,fn)=>$('#'+id).addEventListener('input',e=>{const el=e.target;S[key]=el.type==='checkbox'?el.checked:el.type==='range'?+el.value:el.value;fn&&fn();changed(rb)});
+bind('light','lighten',true,()=>$('#lightV').value=S.lighten);
+bind('border','border');bind('track','track');
+bind('trackMode','trackMode',false,()=>$('#trackLine').style.display=S.trackMode==='fixed'?'':'none');
+bind('ballTint','ballTint');
+bind('curMode','curMode',true);
+bind('curCol','curCol',true,()=>{if(S.curMode==='orig'){S.curMode=curStats.sat>.25?'hue':'col';$('#curMode').value=S.curMode}});
+bind('curInt','curInt',true,()=>$('#curIntV').value=S.curInt);
+bind('trailLink','trailLink',true,()=>$('#trailLine').style.display=S.trailLink?'none':'');
+bind('trailCol','trailCol',true);
+bind('trailStyle','trailStyle',true);
+bind('trailScale','trailScale',false,()=>$('#trailScaleV').value=S.trailScale);
+bind('smooth','smooth',true,()=>{trail=[];last=null;trailTime()});
+function trailTime(){$('#trailTime').textContent='Durée à l\'écran : '+(S.smooth?'0,5 s':'0,15 s')+'. Elle est fixée par le jeu : en continu 0,5 s, en points 0,15 s. Aucun réglage du skin ne la change.'}
+bind('curSize','curSize',false,()=>$('#curSizeV').value=S.curSize);
+bind('bg','bg');bind('name','name');
+document.querySelectorAll('[data-bg]').forEach(b=>b.onclick=()=>{S.bg=b.dataset.bg;$('#bg').value=S.bg});
+$('#lumHint').addEventListener('click',e=>{if(e.target.id==='fixLum'){S.lighten=70;syncUI();changed(true)}});
+$('#suggest').onclick=()=>{
+  let best='#ffffff',bd=-1;
+  for(let h=0;h<360;h+=6)for(const l of[55,65,75]){const c=hsl2hex(h,100,l),d=Math.min(...S.combos.map(x=>dist(x,c)));if(d>bd){bd=d;best=c}}
+  S.curCol=best;if(S.curMode==='orig')S.curMode=curStats.sat>.25?'hue':'col';syncUI();changed(true);
+};
+
+/* ---------- export ---------- */
+function writeIni(text){
+  const nl=text.includes('\r\n')?'\r\n':'\n',out=[];let sec='',ci=-1,hadName=false;
+  for(const l of text.split(/\r?\n/)){
+    const m=l.trim().match(/^\[(.+)\]$/);
+    if(m){sec=m[1].toLowerCase();out.push(l);if(sec==='colours'&&ci<0)ci=out.length;continue}
+    const km=l.match(/^\s*([A-Za-z0-9]+)\s*:/),k=km?km[1].toLowerCase():'';
+    if(sec==='colours'&&(/^combo\d$/.test(k)||k==='sliderborder'||k==='slidertrackoverride'))continue;
+    if(sec==='general'&&k==='allowsliderballtint')continue;
+    if(sec==='general'&&k==='name'){hadName=true;out.push(l.replace(/:.*/,': '+S.name));continue}
+    out.push(l);
+  }
+  const col=[...S.combos.map((c,i)=>'Combo'+(i+1)+': '+toIni(c)),'SliderBorder: '+toIni(S.border)];
+  if(S.trackMode==='fixed')col.push('SliderTrackOverride: '+toIni(S.track));
+  if(ci<0)out.push('','[Colours]',...col);else out.splice(ci,0,...col);
+  const gen=['AllowSliderBallTint: '+(S.ballTint?1:0)];if(!hadName)gen.unshift('Name: '+S.name);
+  const gi=out.findIndex(l=>/^\s*\[general\]\s*$/i.test(l));
+  if(gi<0)out.unshift('[General]',...gen,'');else out.splice(gi+1,0,...gen);
+  return out.join(nl);
+}
+const DLp=(async()=>{try{return window.claude&&window.claude.use?await window.claude.use('downloads'):null}catch(e){return null}})();
+$('#dl').onclick=async()=>{
+  if(!SK.zip)return;const st=$('#status'),btn=$('#dl');btn.disabled=true;st.textContent='Préparation du skin…';
+  try{
+    const ops={},setOp=(names,fn)=>names.forEach(nm=>['.png','@2x.png'].forEach(suf=>{const k=SK.base+nm+suf;if(SK.map[k])ops[k]=fn}));
+    if(S.lighten)setOp(['hitcircle','sliderstartcircle'],c=>lighten(c,S.lighten/100));
+    const ts=S.trailScale/100,skip=new Set(),add=[];
+    if(S.curMode!=='orig')setOp(['cursor','cursormiddle'],c=>recolor(c,S.curMode,S.curCol,S.curInt/100));
+    const tk=['.png','@2x.png'].map(s=>SK.base+'cursortrail'+s);
+    if(S.trailStyle==='clean'){tk.forEach(k=>skip.add(k));const g=cleanTrail(trailColor()).c;add.push([SK.base+'cursortrail@2x.png',scaleC(g,ts)],[SK.base+'cursortrail.png',scaleC(g,ts/2)])}
+    else if(S.curMode!=='orig'||ts!==1)setOp(['cursortrail'],c=>scaleC(recolor(c,S.curMode,S.trailLink?S.curCol:S.trailCol,S.curInt/100),ts));
+    const mids=['.png','@2x.png'].map(s=>SK.base+'cursormiddle'+s).filter(k=>SK.map[k]);
+    if(S.smooth&&!mids.length)add.push([SK.base+'cursormiddle.png',mk(1,1)]);
+    if(!S.smooth)mids.forEach(k=>skip.add(k));
+    const z=new JSZip();
+    for(const[c0,cv0]of add)z.file(c0,await new Promise(res=>cv0.toBlob(res,'image/png')));
+    for(const[k,f]of Object.entries(SK.map)){
+      if(skip.has(k))continue;
+      if(k===SK.iniKey){z.file(f.name,writeIni(SK.ini));continue}
+      if(ops[k]){try{const b=await createImageBitmap(await f.async('blob'));const c=mk(b.width,b.height);c.getContext('2d').drawImage(b,0,0);const o=ops[k](c);z.file(f.name,await new Promise(res=>o.toBlob(res,'image/png')));continue}catch(e){}}
+      z.file(f.name,await f.async('uint8array'));
+    }
+    if(!SK.iniKey)z.file(SK.base+'skin.ini',writeIni('[General]'));
+    const blob=await z.generateAsync({type:'blob',compression:'DEFLATE'});
+    const fname=(S.name.replace(/[^\p{L}\p{N} ._-]/gu,'').replace(/\s+/g,' ').trim()||'skin')+'.zip';
+    const dl=await DLp;
+    if(dl){try{await dl.save({filename:fname,data:blob});st.textContent='C\'est prêt ! Renomme le fichier en .osk puis glisse-le dans lazer.'}catch(e){st.textContent=e&&e.code==='declined'?'Téléchargement annulé.':'Le téléchargement n\'a pas pu se faire ici. Ouvre l\'outil dans ton navigateur.'}}
+    else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=fname;document.body.append(a);a.click();a.remove();st.textContent='Si rien ne se télécharge, ouvre l\'outil dans ton navigateur.'}
+  }catch(e){st.textContent='Erreur pendant la création du skin.'}
+  btn.disabled=false;
+};
+
+/* ---------- fichiers ---------- */
+$('#file').onchange=e=>{const f=e.target.files[0];if(f)loadOsk(f);e.target.value=''};
+let dc=0;
+addEventListener('dragenter',e=>{e.preventDefault();dc++;$('#drop').classList.add('on')});
+addEventListener('dragleave',()=>{if(--dc<=0){dc=0;$('#drop').classList.remove('on')}});
+addEventListener('dragover',e=>e.preventDefault());
+addEventListener('drop',e=>{e.preventDefault();dc=0;$('#drop').classList.remove('on');const f=e.dataTransfer.files[0];if(f)loadOsk(f)});
+
+/* ---------- départ ---------- */
+R=demo();curStats=stats(R.cur.c);snap=JSON.stringify(S);
+renderMine();syncUI();rebuild();fit();requestAnimationFrame(frame);
+if(document.fonts)document.fonts.ready.then(()=>{if(!SK.zip)R.nums=demo().nums});
+}
+</script>
+</body>
+</html>
